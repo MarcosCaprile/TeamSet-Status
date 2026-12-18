@@ -15,7 +15,8 @@ try {
     })
   }
   console.log('Testalarm und Testentwarnung über GitHub bestätigt.')
-} catch {
-  console.error('Testzustellung fehlgeschlagen.')
+} catch (error) {
+  console.error(error.message.match(/^(GitHub-Alarm HTTP|Privater E-Mail-Alarm HTTP) \d{3}$/)?.[0]
+    ?? 'Testzustellung fehlgeschlagen. Zuordnung und GitHub-Berechtigungen prüfen.')
   process.exitCode = 1
 }

@@ -149,6 +149,7 @@ export async function publish(previous, next, observation, now, adapters) {
 
 export function githubAlert(env, fetcher = fetch, fixture = false) {
   const endpoint = `${actions}/repos/${env.GITHUB_REPOSITORY}/issues`
+  let latestIssue
   async function request(url, method = 'GET', body) {
     const response = await fetcher(url, {
       method,
@@ -169,7 +170,9 @@ export function githubAlert(env, fetcher = fetch, fixture = false) {
     const title = fixture
       ? `[TEST] TeamSet-Alarm und Entwarnung am ${nowText(incident.since)}`
       : `TeamSet-Störung am ${nowText(incident.since)}`
-    const recent = await request(endpoint + '?state=all&per_page=30')
+    const recent = latestIssue?.title === title
+      ? [latestIssue]
+      : await request(endpoint + '?state=all&per_page=30')
     let issue = recent.find((candidate) => candidate.title === title)
     if (!issue && !recovered) {
       issue = await request(endpoint, 'POST', {
@@ -180,6 +183,7 @@ export function githubAlert(env, fetcher = fetch, fixture = false) {
         assignees: [env.ALARM_GITHUB_USER],
       })
     }
+    latestIssue = issue
     if (!issue?.assignees.some(({ login }) => login.toLowerCase() === env.ALARM_GITHUB_USER.toLowerCase())) {
       throw new Error('GitHub-Alarm konnte nicht persönlich zugeordnet werden')
     }
