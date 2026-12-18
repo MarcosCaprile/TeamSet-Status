@@ -9,6 +9,10 @@ on:
         description: Isolierten Integrationstest ausführen
         type: boolean
         default: false
+      delivery_test:
+        description: Persönliche Testbenachrichtigung für Ausfall und Entwarnung senden
+        type: boolean
+        default: false
 
 concurrency:
   group: teamset-external-monitor
@@ -19,7 +23,7 @@ permissions:
 
 jobs:
   probe:
-    if: github.event_name == 'schedule' || !inputs.fixture
+    if: github.event_name == 'schedule' || (!inputs.fixture && !inputs.delivery_test)
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
@@ -53,3 +57,19 @@ jobs:
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
       - run: node --test monitor.test.mjs
+
+  delivery:
+    if: github.event_name == 'workflow_dispatch' && inputs.delivery_test
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - run: node delivery-test.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ALARM_GITHUB_USER: ${{ github.repository_owner }}
+          RESEND_MONITOR_KEY: ${{ secrets.RESEND_MONITOR_KEY }}
+          ALARM_FROM: ${{ secrets.ALARM_FROM }}
+          ALARM_EMAIL: ${{ secrets.ALARM_EMAIL }}

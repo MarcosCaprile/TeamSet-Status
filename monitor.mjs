@@ -147,7 +147,7 @@ export async function publish(previous, next, observation, now, adapters) {
   if (JSON.stringify(next) !== JSON.stringify(previous)) await adapters.save(next)
 }
 
-export function githubAlert(env, fetcher = fetch) {
+export function githubAlert(env, fetcher = fetch, fixture = false) {
   const endpoint = `${actions}/repos/${env.GITHUB_REPOSITORY}/issues`
   async function request(url, method = 'GET', body) {
     const response = await fetcher(url, {
@@ -166,13 +166,17 @@ export function githubAlert(env, fetcher = fetch) {
   }
 
   return async (incident, recovered, text) => {
-    const title = `TeamSet-Störung am ${nowText(incident.since)}`
+    const title = fixture
+      ? `[TEST] TeamSet-Alarm und Entwarnung am ${nowText(incident.since)}`
+      : `TeamSet-Störung am ${nowText(incident.since)}`
     const recent = await request(endpoint + '?state=all&per_page=30')
     let issue = recent.find((candidate) => candidate.title === title)
     if (!issue && !recovered) {
       issue = await request(endpoint, 'POST', {
         title,
-        body: 'Die externe Überwachung hat eine Störung bestätigt. Weitere Informationen stehen im aktuellen Status.',
+        body: fixture
+          ? 'Isolierter Zustelltest mit simuliertem Ausfall. Der TeamSet-Produktionsstatus wird separat geprüft.'
+          : 'Die externe Überwachung hat eine Störung bestätigt. Weitere Informationen stehen im aktuellen Status.',
         assignees: [env.ALARM_GITHUB_USER],
       })
     }
@@ -185,12 +189,12 @@ export function githubAlert(env, fetcher = fetch) {
       const comments = await request(commentsUrl + '?per_page=100')
       if (!comments.some(({ body, user }) => user?.login === 'github-actions[bot]' && body?.includes(marker))) {
         await request(commentsUrl, 'POST', {
-          body: `@${env.ALARM_GITHUB_USER} TeamSet ist wieder erreichbar. Drei erfolgreiche Prüfungen haben die Entwarnung bestätigt.\n\n${marker}`,
+          body: `@${env.ALARM_GITHUB_USER} ${fixture ? '[TEST] Simulierte Entwarnung nach drei erfolgreichen Prüfungen.' : 'TeamSet ist wieder erreichbar. Drei erfolgreiche Prüfungen haben die Entwarnung bestätigt.'}\n\n${marker}`,
         })
       }
       await request(`${endpoint}/${issue.number}`, 'PATCH', {
         state: 'closed',
-        body: 'TeamSet ist wieder erreichbar. Drei erfolgreiche Prüfungen haben die Entwarnung bestätigt.',
+        body: fixture ? 'Isolierter Zustelltest abgeschlossen.' : 'TeamSet ist wieder erreichbar. Drei erfolgreiche Prüfungen haben die Entwarnung bestätigt.',
       })
     }
     if (env.RESEND_MONITOR_KEY && env.ALARM_EMAIL && env.ALARM_FROM) {
@@ -206,7 +210,7 @@ export function githubAlert(env, fetcher = fetch) {
         body: JSON.stringify({
           from: env.ALARM_FROM,
           to: [env.ALARM_EMAIL],
-          subject: recovered ? 'TeamSet – Entwarnung' : 'TeamSet – bestätigte Störung',
+          subject: (fixture ? '[TEST] ' : '') + (recovered ? 'TeamSet – Entwarnung' : 'TeamSet – bestätigte Störung'),
           text,
         }),
       })
@@ -222,6 +226,11 @@ async function main() {
   })
   const now = Date.now()
   const observation = await inspect()
+  if (observation.kind === 'healthy') {
+    console.log(process.env.PROBE_EMAIL && process.env.PROBE_PASSWORD
+      ? 'Öffentliche Prüfungen, Anmeldung, Profil und Abmeldung erfolgreich.'
+      : 'Öffentliche Prüfungen erfolgreich. Anmeldung ist noch nicht konfiguriert.')
+  }
   const next = transition(previous, observation.kind, now)
   await publish(previous, next, observation, now, {
     alert: githubAlert(process.env),
