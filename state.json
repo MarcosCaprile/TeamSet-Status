@@ -1,6 +1,6 @@
 {
-  "status": "unknown",
-  "checkedAt": null,
+  "status": "healthy",
+  "checkedAt": 1797595031013,
   "pending": null,
   "incident": null
 }
