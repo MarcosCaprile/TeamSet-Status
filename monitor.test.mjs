@@ -99,3 +99,15 @@ test('API failure is confirmed and flapping does not create multiple incidents',
   assert.equal(state.pending, null)
   assert.deepEqual(state.incident, incident)
 })
+
+test('email failure leaves the confirmed public status available', async () => {
+  const pending = transition(initial, 'api', start + interval)
+  const next = transition(pending, 'api', start + 2 * interval)
+  let saved
+  const emailFailure = new Error('Privater E-Mail-Alarm HTTP 503')
+  await assert.rejects(publish(pending, next, { kind: 'api', error: 'HTTP 503' }, start + 2 * interval, {
+    alert: async () => emailFailure,
+    save: async (state) => { saved = state },
+  }), emailFailure)
+  assert.equal(saved.status, 'outage')
+})

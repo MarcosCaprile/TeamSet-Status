@@ -138,13 +138,16 @@ export function report(observation, incident, now, recovered) {
 }
 
 export async function publish(previous, next, observation, now, adapters) {
+  let emailFailure
   if (next.incident && !previous.incident) {
-    await adapters.alert(next.incident, false, report(observation, next.incident, now, false))
+    emailFailure = await adapters.alert(next.incident, false, report(observation, next.incident, now, false))
   }
   if (!next.incident && previous.incident) {
-    await adapters.alert(previous.incident, true, report(observation, previous.incident, now, true))
+    emailFailure = await adapters.alert(previous.incident, true, report(observation, previous.incident, now, true))
   }
   if (JSON.stringify(next) !== JSON.stringify(previous)) await adapters.save(next)
+  // The GitHub alert and public state remain available when the mail provider fails.
+  if (emailFailure) throw emailFailure
 }
 
 export function githubAlert(env, fetcher = fetch, fixture = false) {
@@ -202,10 +205,9 @@ export function githubAlert(env, fetcher = fetch, fixture = false) {
       })
     }
     if (env.RESEND_MONITOR_KEY && env.ALARM_EMAIL && env.ALARM_FROM) {
-      const response = await fetcher('https://api.resend.com/emails', {
+      const emailRequest = {
         method: 'POST',
         redirect: 'error',
-        signal: AbortSignal.timeout(8_000),
         headers: {
           ...json(null).headers,
           authorization: `Bearer ${env.RESEND_MONITOR_KEY}`,
@@ -217,8 +219,20 @@ export function githubAlert(env, fetcher = fetch, fixture = false) {
           subject: (fixture ? '[TEST] ' : '') + (recovered ? 'TeamSet – Entwarnung' : 'TeamSet – bestätigte Störung'),
           text,
         }),
-      })
-      if (!response.ok) throw new Error(`Privater E-Mail-Alarm HTTP ${response.status}`)
+      }
+      let failure = new Error('Privater E-Mail-Alarm nicht erreichbar')
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const response = await fetcher('https://api.resend.com/emails', {
+          ...emailRequest,
+          signal: AbortSignal.timeout(8_000),
+        }).catch(() => undefined)
+        if (response?.ok) return
+        if (response) {
+          failure = new Error(`Privater E-Mail-Alarm HTTP ${response.status}`)
+          if (response.status < 500 && response.status !== 429) break
+        }
+      }
+      return failure
     }
   }
 }
@@ -252,7 +266,7 @@ async function main() {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().catch((error) => {
     // Surface only controlled errors. Never print provider responses or request credentials.
-    console.error(error.message.match(/^(GitHub-Alarm HTTP|Privater E-Mail-Alarm HTTP) \d{3}$/)?.[0]
+    console.error(error.message.match(/^(?:(?:GitHub-Alarm HTTP|Privater E-Mail-Alarm HTTP) \d{3}|Privater E-Mail-Alarm nicht erreichbar)$/)?.[0]
       ?? 'Monitorlauf fehlgeschlagen. Workflow und Alarmkonfiguration prüfen.')
     process.exitCode = 1
   })
