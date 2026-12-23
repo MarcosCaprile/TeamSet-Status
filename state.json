@@ -1,6 +1,11 @@
 {
   "status": "healthy",
   "checkedAt": 1797994432813,
-  "pending": null,
+  "pending": {
+    "status": "outage",
+    "since": 1798018955250,
+    "last": 1798018955250,
+    "count": 1
+  },
   "incident": null
 }
