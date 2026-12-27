@@ -2,7 +2,7 @@
 
 **TeamSet ist erreichbar.**
 
-Zuletzt aktualisiert: 2026-12-26 22:43 UTC
+Zuletzt aktualisiert: 2026-12-27 01:59 UTC
 
 Die Überwachung läuft unabhängig von der TeamSet-API. Ist die letzte Aktualisierung älter als 30 Minuten, kann der angezeigte Status veraltet sein.
 
